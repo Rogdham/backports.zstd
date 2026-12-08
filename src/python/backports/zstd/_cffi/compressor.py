@@ -57,6 +57,8 @@ compress() function instead."""
     def __init__(self, level=None, options=None, zstd_dict=None):
         self._compression_level = _lib.ZSTD_defaultCLevel()
         self._use_multithread = False
+        self._mt_maybe_busy = False
+        self._dict_ref = None
         self._lock = Lock()
 
         # Compression context
@@ -86,6 +88,11 @@ compress() function instead."""
         # Set options dictionary
         if options is not None:
             self._zstd_set_c_parameters(options)
+
+        if self._use_multithread:
+            # used in __dell__
+            self._cleanup_in = _ffi.new("ZSTD_inBuffer *")
+            self._cleanup_out = _ffi.new("ZSTD_outBuffer *")
 
         # Load Zstandard dictionary to compression context
         if zstd_dict is not None:
@@ -172,6 +179,7 @@ flushed, or a frame ended."""
         if type_ == _DictionaryType.DICT_TYPE_DIGESTED:
             # Get ZSTD_CDict
             c_dict = zd._get_cdict(self._compression_level)
+            self._dict_ref = c_dict
             # Reference a prepared dictionary.
             # It overrides some compression context's parameters.
             zstd_ret = _lib.ZSTD_CCtx_refCDict(self._cctx, c_dict)
@@ -182,9 +190,10 @@ flushed, or a frame ended."""
                 self._cctx, _ffi.from_buffer(zd._dict_content), len(zd._dict_content)
             )
         elif type_ == _DictionaryType.DICT_TYPE_PREFIX:
-            # Load a prefix
+            # Keep the borrowed buffer pinned for the context's lifetime.
+            self._dict_ref = _ffi.from_buffer(zd._dict_content)
             zstd_ret = _lib.ZSTD_CCtx_refPrefix(
-                self._cctx, zd._dict_content, len(zd._dict_content)
+                self._cctx, self._dict_ref, len(zd._dict_content)
             )
         else:
             raise SystemError("Unreachable")
@@ -195,6 +204,17 @@ flushed, or a frame ended."""
 
     def __del__(self):
         with suppress(AttributeError):
+            if self._mt_maybe_busy:
+                # ZSTD_freeCCtx() (as of libzstd 1.5.7) frees the context's own
+                # copy of a dictionary loaded with ZSTD_CCtx_loadDictionary()
+                # before it stops the worker threads, which may still be
+                # reading it.  Starting a new frame makes libzstd wait for the
+                # jobs of the previous one, and with no input it starts none.
+                _lib.ZSTD_CCtx_reset(self._cctx, _lib.ZSTD_reset_session_only)
+                _lib.ZSTD_compressStream2(
+                    self._cctx, self._cleanup_out, self._cleanup_in,
+                    _lib.ZSTD_e_continue,
+                )
             _lib.ZSTD_freeCCtx(self._cctx)
             self._cctx = _ffi.NULL
 
@@ -228,9 +248,11 @@ flush() method to finish the compression process."""
                 else:
                     ret = self._compress_lock_held(data, mode)
                 self._last_mode = mode
+                self._mt_maybe_busy = self._use_multithread and mode != _lib.ZSTD_e_end
                 return ret
             except:
                 self._last_mode = _lib.ZSTD_e_end
+                self._mt_maybe_busy = self._use_multithread
                 _lib.ZSTD_CCtx_reset(self._cctx, _lib.ZSTD_reset_session_only)
                 raise
 
@@ -343,9 +365,11 @@ object can still be used after this method is called."""
             try:
                 ret = self._compress_lock_held(None, mode)
                 self._last_mode = mode
+                self._mt_maybe_busy = self._use_multithread and mode != _lib.ZSTD_e_end
                 return ret
             except:
                 self._last_mode = _lib.ZSTD_e_end
+                self._mt_maybe_busy = self._use_multithread
                 # Resetting cctx's session never fail
                 _lib.ZSTD_CCtx_reset(self._cctx, _lib.ZSTD_reset_session_only)
                 raise

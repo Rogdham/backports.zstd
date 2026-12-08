@@ -1,4 +1,3 @@
-from contextlib import suppress
 from threading import Lock
 
 from backports.zstd._cffi._common import (
@@ -129,6 +128,7 @@ compress(dat, zstd_dict=zd.as_prefix)
                         "Failed to create a ZSTD_CDict instance from "
                         "Zstandard dictionary content."
                     )
+                cdict = _ffi.gc(cdict, _lib.ZSTD_freeCDict)
                 self._c_dicts[compression_level] = cdict
 
         return cdict
@@ -145,19 +145,9 @@ compress(dat, zstd_dict=zd.as_prefix)
                         "Failed to create a ZSTD_DDict instance from "
                         "Zstandard dictionary content."
                     )
+                self._d_dict = _ffi.gc(self._d_dict, _lib.ZSTD_freeDDict)
 
             return self._d_dict
-
-    def __del__(self):
-        with suppress(AttributeError):
-            for level, cdict in self._c_dicts.items():
-                _lib.ZSTD_freeCDict(cdict)
-                self._c_dicts[level] = _ffi.NULL
-
-        with suppress(AttributeError):
-            if self._d_dict != _ffi.NULL:
-                _lib.ZSTD_freeDDict(self._d_dict)
-                self._d_dict = _ffi.NULL
 
 
 def _Py_parse_zstd_dict(zd, default_type):

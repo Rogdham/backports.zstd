@@ -71,7 +71,7 @@ def get_param_bounds(parameter, is_compress):
 
 
 def get_frame_info(frame_buffer):
-    """Get Zstandard frame infomation from a frame header.
+    """Get Zstandard frame information from a frame header.
 
   frame_buffer
     A bytes-like object, containing the header of a Zstandard frame."""

@@ -1,6 +1,23 @@
 import os
 import sys
 
+
+def remove_sys_path0():
+    """
+    Similar to using -P (safe path) command line option.
+    """
+    # approximation of runpy._remove_sys_path0
+    if getattr(sys.flags, "safe_path", False) or not sys.path:
+        return
+    path0 = sys.path[0]
+    if path0 not in ("", os.getcwd()):
+        return
+    stdlib_dir = getattr(sys, "_stdlib_dir", os.path.dirname(os.__file__))
+    if os.path.abspath(path0) == stdlib_dir:
+        return
+    sys.path[:] = [path for path in sys.path if path != path0]
+
+
 if sys.version_info >= (3, 12):
     os_path_splitroot = os.path.splitroot
 

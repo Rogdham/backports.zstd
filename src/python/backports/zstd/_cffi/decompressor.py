@@ -41,6 +41,7 @@ decompress() function instead."""
         self._in_end = -1
         self._unused_data = _ffi.NULL
         self._eof = False
+        self._dict_ref = None
         self._lock = Lock()
 
         # needs_input flag
@@ -69,6 +70,7 @@ decompress() function instead."""
         if type_ == _DictionaryType.DICT_TYPE_DIGESTED:
             # Get ZSTD_DDict
             d_dict = zd._get_ddict()
+            self._dict_ref = d_dict
             # Reference a prepared dictionary
             zstd_ret = _lib.ZSTD_DCtx_refDDict(self._dctx, d_dict)
         elif type_ == _DictionaryType.DICT_TYPE_UNDIGESTED:
@@ -78,8 +80,9 @@ decompress() function instead."""
             )
         elif type_ == _DictionaryType.DICT_TYPE_PREFIX:
             # Load a prefix
+            self._dict_ref = _ffi.from_buffer(zd._dict_content)
             zstd_ret = _lib.ZSTD_DCtx_refPrefix(
-                self._dctx, _ffi.from_buffer(zd._dict_content), len(zd._dict_content)
+                self._dctx, self._dict_ref, len(zd._dict_content)
             )
         else:
             raise SystemError("Unreachable")
