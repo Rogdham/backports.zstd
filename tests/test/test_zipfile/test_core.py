@@ -39,6 +39,13 @@ TESTFNDIR = TESTFN + "d"
 FIXEDTEST_SIZE = 1000
 DATAFILES_DIR = 'zipfile_datafiles'
 
+
+class _PyPyGCCleanup:
+    def setUp(self):
+        super().setUp()
+        if sys.implementation.name == "pypy":
+            self.addCleanup(gc_collect)
+
 SMALL_TEST_DATA = [('_ziptest1', '1q2w3e4r5t'),
                    ('ziptest2dir/_ziptest2', 'qawsedrftg'),
                    ('ziptest2dir/ziptest3dir/_ziptest3', 'azsxdcfvgb'),
@@ -710,17 +717,14 @@ class Bzip2TestsWithSourceFile(AbstractTestsWithSourceFile,
     compression = zipfile.ZIP_BZIP2
 
 @requires_lzma()
-class LzmaTestsWithSourceFile(AbstractTestsWithSourceFile,
+class LzmaTestsWithSourceFile(_PyPyGCCleanup,
+                              AbstractTestsWithSourceFile,
                               unittest.TestCase):
     compression = zipfile.ZIP_LZMA
 
-    def setUp(self):
-        super().setUp()
-        if sys.implementation.name == "pypy":
-            self.addCleanup(gc_collect)
-
 @requires_zstd()
-class ZstdTestsWithSourceFile(AbstractTestsWithSourceFile,
+class ZstdTestsWithSourceFile(_PyPyGCCleanup,
+                              AbstractTestsWithSourceFile,
                               unittest.TestCase):
     compression = zipfile.ZIP_ZSTANDARD
 
@@ -1375,7 +1379,8 @@ class LzmaTestZip64InSmallFiles(AbstractTestZip64InSmallFiles,
     compression = zipfile.ZIP_LZMA
 
 @requires_zstd()
-class ZstdTestZip64InSmallFiles(AbstractTestZip64InSmallFiles,
+class ZstdTestZip64InSmallFiles(_PyPyGCCleanup,
+                                AbstractTestZip64InSmallFiles,
                                 unittest.TestCase):
     compression = zipfile.ZIP_ZSTANDARD
 
@@ -1448,7 +1453,9 @@ class LzmaWriterTests(AbstractWriterTests, unittest.TestCase):
     compression = zipfile.ZIP_LZMA
 
 @requires_zstd()
-class ZstdWriterTests(AbstractWriterTests, unittest.TestCase):
+class ZstdWriterTests(_PyPyGCCleanup,
+                      AbstractWriterTests,
+                      unittest.TestCase):
     compression = zipfile.ZIP_ZSTANDARD
 
 class PyZipFileTests(unittest.TestCase):
@@ -2860,7 +2867,8 @@ class LzmaBoundedDecompressTests(AbstractBoundedDecompressTests,
 
 
 @requires_zstd()
-class ZstdBoundedDecompressTests(AbstractBoundedDecompressTests,
+class ZstdBoundedDecompressTests(_PyPyGCCleanup,
+                                 AbstractBoundedDecompressTests,
                                  unittest.TestCase):
     compression = zipfile.ZIP_ZSTANDARD
 
@@ -3027,7 +3035,9 @@ class LzmaBadCrcTests(AbstractBadCrcTests, unittest.TestCase):
         b'\x00>\x00\x00\x00\x00\x00')
 
 @requires_zstd()
-class ZstdBadCrcTests(AbstractBadCrcTests, unittest.TestCase):
+class ZstdBadCrcTests(_PyPyGCCleanup,
+                      AbstractBadCrcTests,
+                      unittest.TestCase):
     compression = zipfile.ZIP_ZSTANDARD
     zip_with_bad_crc = (
         b'PK\x03\x04?\x00\x00\x00]\x00\x00\x00!\x00V\xb1\x17J\x14\x00'
@@ -3265,7 +3275,8 @@ class LzmaTestsWithRandomBinaryFiles(AbstractTestsWithRandomBinaryFiles,
     compression = zipfile.ZIP_LZMA
 
 @requires_zstd()
-class ZstdTestsWithRandomBinaryFiles(AbstractTestsWithRandomBinaryFiles,
+class ZstdTestsWithRandomBinaryFiles(_PyPyGCCleanup,
+                                     AbstractTestsWithRandomBinaryFiles,
                                      unittest.TestCase):
     compression = zipfile.ZIP_ZSTANDARD
 
